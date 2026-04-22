@@ -1,7 +1,7 @@
 # 二进制文件
 /bin/
-main
-server
+/main
+/server
 *.exe
 *.exe~
 *.dll
@@ -28,3 +28,7 @@ vendor/
 
 # 个人隐私/学习进度
 PLAN.md
+
+# 本地 Go 缓存
+.gocache/
+.gomodcache/

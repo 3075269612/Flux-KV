@@ -1,20 +1,25 @@
 package handler
 
 import (
-	"Flux-KV/pkg/client"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
 	"golang.org/x/sync/singleflight"
 )
 
-// KVHandler 持有 gRPC 客户端的指针
-type KVHandler struct {
-	cli *client.Client
-	sf  singleflight.Group // 新增：无需初始化，零值即可用
+type KVClient interface {
+	Set(key, value string) error
+	Get(key string) (string, bool, error)
+	Del(key string) error
 }
 
-func NewKVHandler(cli *client.Client) *KVHandler {
+// KVHandler 持有 gRPC 客户端的指针
+type KVHandler struct {
+	cli KVClient
+	sf  singleflight.Group
+}
+
+func NewKVHandler(cli KVClient) *KVHandler {
 	return &KVHandler{
 		cli: cli,
 	}
@@ -63,19 +68,39 @@ func (h *KVHandler) HandleGet(c *gin.Context) {
 
 	// 使用 SingleFlight 包装 gRPC 调用
 	// 只有第一个到达的请求会执行 func 内部逻辑，其他请求会阻塞并共享结果
+	type getResult struct {
+		value string
+		found bool
+	}
+
 	val, err, shared := h.sf.Do(key, func() (interface{}, error) {
 		// 真正发起网络调用
-		return h.cli.Get(key)
+		value, found, err := h.cli.Get(key)
+		if err != nil {
+			return nil, err
+		}
+		return getResult{value: value, found: found}, nil
 	})
 
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "查询失败或 Key 不存在：" + err.Error()})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "查询失败: " + err.Error()})
+		return
+	}
+
+	result := val.(getResult)
+	if !result.found {
+		c.JSON(http.StatusNotFound, gin.H{
+			"error":  "key not found",
+			"key":    key,
+			"shared": shared,
+		})
 		return
 	}
 
 	c.JSON(http.StatusOK, gin.H{
 		"key":    key,
-		"value":  val.(string),
+		"value":  result.value,
+		"found":  true,
 		"shared": shared,
 	})
 }

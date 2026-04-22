@@ -2,13 +2,12 @@
 
 ## 📋 概览
 
-本文档介绍如何使用 Docker 和 Docker Compose 快速部署 Flux-KV 完整微服务集群。
+本文档介绍如何使用 Docker 和 Docker Compose 快速部署 Flux-KV 主链路服务，并按需启用 CDC 扩展。
 
 **支持的服务**:
-- **基础设施**：Etcd（服务注册）、RabbitMQ（消息队列）、Jaeger（链路追踪）
-- **存储层**：3 个 KV Server 实例（集群）
-- **网关层**：HTTP API 网关（负载均衡）
-- **数据流层**：CDC Consumer（变更日志）
+- **主链路**：Etcd（服务注册）、3 个 KV Server 实例、HTTP API Gateway
+- **可观测性**：Jaeger（链路追踪）
+- **可选扩展**：RabbitMQ + CDC Consumer（异步事件流）
 
 ---
 
@@ -33,7 +32,7 @@ cd Flux-KV
 docker-compose up -d
 ```
 
-启动后约 15 秒所有服务就绪。
+启动后约 15 秒主链路服务就绪；如果启用 CDC，则 RabbitMQ/Consumer 也会一并启动。
 
 ### 验证集群
 
@@ -79,7 +78,7 @@ curl -X DELETE http://localhost:8080/api/v1/kv?key=docker-test
 
 访问 **http://localhost:16686**，选择 Service: `kv-service`，查看完整的分布式追踪。
 
-### RabbitMQ 管理界面
+### RabbitMQ 管理界面（可选）
 
 访问 **http://localhost:15672**（用户：`fluxadmin`，密码：`flux2026secure`）
 
@@ -110,14 +109,14 @@ docker exec flux-etcd etcdctl get /services/kv-service --prefix
 | `FLUX_SERVER_PORT` | `50052` | gRPC 服务端口 |
 | `FLUX_GATEWAY_PORT` | `8080` | HTTP 网关端口 |
 | `FLUX_ETCD_ENDPOINTS` | `etcd:2379` | Etcd 地址（逗号分隔） |
-| `FLUX_RABBITMQ_URL` | `amqp://guest:guest@localhost:5672/` | RabbitMQ 连接串 |
+| `FLUX_RABBITMQ_URL` | `""` | RabbitMQ 连接串；为空时禁用 CDC EventBus |
 | `FLUX_JAEGER_ENDPOINT` | `jaeger:4317` | Jaeger OTLP 端点 |
 | `FLUX_AOF_FILENAME` | `/app/data/go-kv.aof` | AOF 文件路径 |
 | `FLUX_PPROF_ENABLED` | `false` | 是否启用性能分析 |
 | `FLUX_PPROF_PORT` | `6060` | Pprof 监听端口 |
 | `FLUX_CDC_EXCHANGE` | `flux_kv_events` | RabbitMQ CDC Exchange |
 | `FLUX_CDC_QUEUE` | `flux_cdc_file_logger` | CDC 消费队列名 |
-| `FLUX_CDC_LOG_PATH` | `/app/logs/flux_cdc.log` | CDC 日志文件路径 |
+| `FLUX_CDC_LOG_PATH` | `./logs/flux_cdc.log` | CDC 日志文件路径 |
 
 ### 例子：修改配置
 
@@ -252,18 +251,18 @@ curl http://localhost:8080/api/v1/kv?key=test1
 # {"key":"test1","value":"value1"}
 ```
 
-### 2. 集群负载均衡
+### 2. 集群路由行为
 
 ```bash
-# 连续 10 次写入，应该分散到 3 个 Server
-for i in {1..10}; do
+# 同一个 key 的请求应该稳定命中同一个节点
+for i in {1..5}; do
   curl -s -X POST http://localhost:8080/api/v1/kv \
-    -d "{\"key\":\"lb-test-$i\",\"value\":\"$i\"}" \
+    -d "{\"key\":\"route-stable\",\"value\":\"$i\"}" \
     -H "Content-Type: application/json"
 done
 
-# 查看日志确认负载分散
-docker-compose logs --tail=50 | grep -E "shard|GET|SET"
+# 查看日志确认请求稳定落到同一节点
+docker-compose logs --tail=50 kv-server-1 kv-server-2 kv-server-3
 ```
 
 ### 3. 数据持久化
@@ -282,13 +281,13 @@ curl http://localhost:8080/api/v1/kv?key=persist-test
 # {"key":"persist-test","value":"before-restart"}
 ```
 
-### 4. CDC 事件流
+### 4. CDC 事件流（可选）
 
 ```bash
 # 查看 CDC 消费者日志
 docker exec flux-cdc-consumer cat /app/logs/flux_cdc.log | tail -20
 
-# 应该看到 SET/DEL 事件的 JSON 格式
+# 应该看到 CDC 消费日志
 ```
 
 ### 5. 链路追踪

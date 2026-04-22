@@ -146,9 +146,11 @@ func main() {
 			}
 
 		case "GET":
-			val, err := targetClient.Get(key)
+			val, found, err := targetClient.Get(key)
 			if err != nil {
 				fmt.Printf("❌ GET 错误: %v\n", err)
+			} else if !found {
+				fmt.Println("(nil)")
 			} else {
 				// 模仿 Redis，输出加上引号
 				fmt.Printf("\"%s\"\n", val)

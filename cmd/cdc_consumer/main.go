@@ -7,6 +7,7 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"sync"
 	"syscall"
 	"time"
@@ -89,6 +90,10 @@ func main() {
 	failOnError(err, "Failed to register consumer")
 
 	// 8. 打开日志文件
+	if err := os.MkdirAll(filepath.Dir(logFileName), 0755); err != nil {
+		failOnError(err, "Failed to create log directory")
+	}
+
 	logFile, err := os.OpenFile(logFileName, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
 	failOnError(err, "Failed to open log file")
 

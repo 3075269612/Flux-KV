@@ -1,7 +1,9 @@
 # === Stage 1: 构建 ===
-FROM golang:1.24-alpine AS builder
+FROM public.ecr.aws/docker/library/golang:1.24-alpine AS builder
 
 WORKDIR /build
+ENV GOPROXY=https://goproxy.cn,direct
+ENV GOSUMDB=off
 
 # 利用缓存优化：先复制依赖文件
 COPY go.mod go.sum ./
@@ -10,10 +12,10 @@ RUN go mod download
 # 复制源码并构建
 COPY . .
 ENV CGO_ENABLED=0 GOOS=linux GOARCH=amd64
-RUN go build -ldflags="-w -s" -o /app/flux-server cmd/server/main.go
+RUN go build -ldflags="-w -s" -o /app/flux-server ./cmd/server
 
 # === Stage 2: 运行 ===
-FROM alpine:latest
+FROM public.ecr.aws/docker/library/alpine:latest
 
 # 安装必要的系统依赖
 RUN apk add --no-cache ca-certificates tzdata

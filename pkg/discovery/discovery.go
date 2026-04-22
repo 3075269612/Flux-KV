@@ -16,7 +16,7 @@ type Discovery struct {
 // NewDiscovery 创建发现服务
 func NewDiscovery(endpoints []string) (*Discovery, error) {
 	cli, err := clientv3.New(clientv3.Config{
-		Endpoints: endpoints,
+		Endpoints:   endpoints,
 		DialTimeout: 5 * time.Second,
 	})
 	if err != nil {
@@ -45,7 +45,7 @@ func (d *Discovery) WatchService(prefix string, setFunc, delFunc func(key, value
 
 	// 2. 开启监听协程
 	go func() {
-		watchChan := d.cli.Watch(context.Background(), prefix, clientv3.WithPrefix())
+		watchChan := d.cli.Watch(context.Background(), prefix, clientv3.WithPrefix(), clientv3.WithPrevKV())
 
 		log.Println("👀 开始监听 Etcd 服务变化...")
 
@@ -64,6 +64,9 @@ func (d *Discovery) WatchService(prefix string, setFunc, delFunc func(key, value
 				case clientv3.EventTypeDelete:
 					// Server 下线/过期
 					log.Printf("❌ [Discovery] 节点下线: %s", key)
+					if ev.PrevKv != nil {
+						val = string(ev.PrevKv.Value)
+					}
 					if delFunc != nil {
 						delFunc(key, val)
 					}

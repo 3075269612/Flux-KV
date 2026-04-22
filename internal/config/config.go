@@ -96,14 +96,14 @@ func setDefaults() {
 	viper.SetDefault("server.mode", "debug")
 
 	// AOF
-	viper.SetDefault("aof.filename", "/app/data/go-kv.aof")
+	viper.SetDefault("aof.filename", "./data/flux-kv.aof")
 	viper.SetDefault("aof.append_fsync", "everysec")
 
 	// Etcd
 	viper.SetDefault("etcd.endpoints", []string{"localhost:2379"})
 
 	// RabbitMQ
-	viper.SetDefault("rabbitmq.url", "amqp://guest:guest@localhost:5672/")
+	viper.SetDefault("rabbitmq.url", "")
 
 	// Jaeger
 	viper.SetDefault("jaeger.endpoint", "localhost:4317")
@@ -115,7 +115,7 @@ func setDefaults() {
 	// CDC
 	viper.SetDefault("cdc.exchange", "flux_kv_events")
 	viper.SetDefault("cdc.queue", "flux_cdc_file_logger")
-	viper.SetDefault("cdc.log_path", "/app/logs/flux_cdc.log")
+	viper.SetDefault("cdc.log_path", "./logs/flux_cdc.log")
 
 	// Log
 	viper.SetDefault("log.level", "info")

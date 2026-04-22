@@ -5,24 +5,29 @@ import (
 	"encoding/json"
 	"io"
 	"os"
+	"path/filepath"
 	"sync"
 )
 
 // Cmd 定义了写入文件的每一行数据的格式
 type Cmd struct {
-	Type string `json:"type"`	// 操作类型
-	Key string `json:"key"`		// 键
-	Value any `json:"value"` 	// 值
+	Type  string `json:"type"`  // 操作类型
+	Key   string `json:"key"`   // 键
+	Value any    `json:"value"` // 值
 }
 
 type AofHandler struct {
 	file *os.File
-	rd *bufio.Reader
-	mu sync.Mutex	// 互斥锁，保证多协程写入文件时不会串行混杂
+	rd   *bufio.Reader
+	mu   sync.Mutex // 互斥锁，保证多协程写入文件时不会串行混杂
 }
 
 // NewAofHandler 初始化 AOF 模块
 func NewAofHandler(filename string) (*AofHandler, error) {
+	if err := os.MkdirAll(filepath.Dir(filename), 0755); err != nil {
+		return nil, err
+	}
+
 	// os.O_APPEND: 追加模式
 	// os.O_CREATE: 文件不存在则创建
 	// os.O_RDWR: 读写模式
@@ -33,14 +38,14 @@ func NewAofHandler(filename string) (*AofHandler, error) {
 
 	return &AofHandler{
 		file: f,
-		rd: bufio.NewReader(f),
+		rd:   bufio.NewReader(f),
 	}, nil
 }
 
 // Write 将命令序列化并追加到文件末尾
 // 这里是 IO 瓶颈所在，后续可以用 channel 做异步刷盘优化
 func (handler *AofHandler) Write(c Cmd) error {
-	handler.mu.Lock()	// 加锁，保证多协程写入时数据不混杂
+	handler.mu.Lock() // 加锁，保证多协程写入时数据不混杂
 	defer handler.mu.Unlock()
 
 	// 1. 序列化为 JSON 字节数组
@@ -107,6 +112,6 @@ func (handler *AofHandler) Close() error {
 	if err := handler.file.Sync(); err != nil {
 		return err
 	}
-	
+
 	return handler.file.Close()
 }

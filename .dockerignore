@@ -14,6 +14,9 @@ bin/
 # 测试和脚本
 scripts/
 tools/stress_test/
+.gocache/
+.gomodcache/
+.gotelemetry/
 
 # 文档
 *.md

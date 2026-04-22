@@ -69,8 +69,8 @@ func NewMemDB(cfg *config.Config) (*MemDB, error) {
 
 	// 初始化 RabbitMQ EventBus
 	// 缓冲区设为 10000，足够应对瞬间的并发洪峰
-	if cfg.RabbitMQ.URL != "" {
-		bus, err := event.NewEventBus(10000, cfg.RabbitMQ.URL)
+	if cfg.RabbitMQ.URL != "" && cfg.CDC.Exchange != "" {
+		bus, err := event.NewEventBus(10000, cfg.RabbitMQ.URL, cfg.CDC.Exchange)
 		if err != nil {
 			// 如果 MQ 连不上，记录错误但允许系统继续运行（降级）
 			log.Printf("⚠️ [Warning] Failed to connect RabbitMQ: %v, EventBus disabled.", err)
@@ -79,6 +79,8 @@ func NewMemDB(cfg *config.Config) (*MemDB, error) {
 			db.eventBus.StartConsumer()
 			log.Println("🔌 RabbitMQ connected success!")
 		}
+	} else {
+		log.Println("ℹ️ CDC EventBus disabled: RabbitMQ URL or CDC exchange not configured")
 	}
 
 	// 初始化 AOF 模块
@@ -288,7 +290,6 @@ func (db *MemDB) activeCleanup() {
 		// 2. 如果有需要删除的 Key，再加写锁
 		if len(expireKeys) > 0 {
 			s.mu.Lock()
-			defer s.mu.Unlock()
 
 			for _, key := range expireKeys {
 				// Double Check
@@ -297,6 +298,7 @@ func (db *MemDB) activeCleanup() {
 					delete(s.data, key)
 				}
 			}
+			s.mu.Unlock()
 		}
 	}
 }

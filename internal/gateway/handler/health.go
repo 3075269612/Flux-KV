@@ -13,10 +13,10 @@ func NewHealthHandler() *HealthHandler {
 }
 
 // Ping 是最简单的探针接口
-func(h *HealthHandler) Ping(c *gin.Context) {
+func (h *HealthHandler) Ping(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
-		"status": "ok",
+		"status":  "ok",
 		"message": "pong",
-		"system": "Go-AI-KV-Gateway",
+		"system":  "Flux-KV-Gateway",
 	})
 }

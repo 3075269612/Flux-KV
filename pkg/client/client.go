@@ -2,12 +2,12 @@ package client
 
 import (
 	pb "Flux-KV/api/proto"
+	"Flux-KV/pkg/consistent"
 	"Flux-KV/pkg/discovery"
 	"context"
 	"errors"
 	"log"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
@@ -20,9 +20,8 @@ type Client struct {
 	mu      sync.RWMutex
 	conns   map[string]*grpc.ClientConn   // addr -> 原始连接
 	clients map[string]pb.KVServiceClient // addr -> 客户端存根
-	addrs   []string                      // 节点地址列表（用于轮训索引）
-
-	seq uint64 // 轮询计数器
+	addrs   []string
+	ring    *consistent.Map
 }
 
 // NewClient 初始化客户端管理器，并开始监听服务节点变化
@@ -31,6 +30,7 @@ func NewClient(d *discovery.Discovery, serviceName string) (*Client, error) {
 		clients: make(map[string]pb.KVServiceClient),
 		conns:   make(map[string]*grpc.ClientConn),
 		addrs:   make([]string, 0),
+		ring:    consistent.New(20, nil),
 	}
 
 	// 启动监听 (回调函数会自动处理现有节点和未来节点的连接建立)
@@ -52,6 +52,7 @@ func NewDirectClient(addr string) (*Client, error) {
 		clients: make(map[string]pb.KVServiceClient),
 		conns:   make(map[string]*grpc.ClientConn),
 		addrs:   make([]string, 0),
+		ring:    consistent.New(20, nil),
 	}
 
 	// 直接添加节点
@@ -106,6 +107,7 @@ func (c *Client) addNode(key, value string) {
 	c.clients[addr] = rpcClient
 	c.conns[addr] = conn
 	c.addrs = append(c.addrs, addr)
+	c.ring.Add(addr)
 
 	log.Printf("✅ [Client] 节点上线: %s (当前可用: %d)", addr, len(c.addrs))
 }
@@ -132,32 +134,39 @@ func (c *Client) removeNode(key, value string) {
 		}
 	}
 	c.addrs = newAddrs
+	c.ring.Remove(addr)
 
 	log.Printf("❌ [Client] 节点下线: %s (当前可用: %d)", addr, len(c.addrs))
 }
 
-// Load Balance 轮询选择一个节点
-func (c *Client) lb() (pb.KVServiceClient, error) {
+// route 使用一致性哈希将相同 key 稳定路由到同一节点。
+func (c *Client) route(key string) (string, pb.KVServiceClient, error) {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 
 	if len(c.addrs) == 0 {
-		return nil, errors.New("no available kv-service nodes")
+		return "", nil, errors.New("no available kv-service nodes")
+	}
+	if key == "" {
+		return "", nil, errors.New("empty key")
 	}
 
-	// 核心：原子递增，实现 Round-Robin
-	next := atomic.AddUint64(&c.seq, 1)
-	index := next % uint64(len(c.addrs))
+	targetAddr := c.ring.Get(key)
+	if targetAddr == "" {
+		return "", nil, errors.New("no route found for key")
+	}
 
-	targetAddr := c.addrs[index]
-	client := c.clients[targetAddr]
+	client, ok := c.clients[targetAddr]
+	if !ok {
+		return "", nil, errors.New("route points to unavailable node")
+	}
 
-	return client, nil
+	return targetAddr, client, nil
 }
 
 // Set 封装 Set 请求
 func (c *Client) Set(key, value string) error {
-	client, err := c.lb()
+	_, client, err := c.route(key)
 	if err != nil {
 		return err
 	}
@@ -170,10 +179,10 @@ func (c *Client) Set(key, value string) error {
 }
 
 // Get 封装 Get 请求
-func (c *Client) Get(key string) (string, error) {
-	client, err := c.lb()
+func (c *Client) Get(key string) (string, bool, error) {
+	_, client, err := c.route(key)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second) // 增加到 15秒
@@ -181,14 +190,17 @@ func (c *Client) Get(key string) (string, error) {
 
 	resp, err := client.Get(ctx, &pb.GetRequest{Key: key})
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
-	return resp.Value, nil
+	if !resp.Found {
+		return "", false, nil
+	}
+	return resp.Value, true, nil
 }
 
 // Del 封装 Del 请求
 func (c *Client) Del(key string) error {
-	client, err := c.lb()
+	_, client, err := c.route(key)
 	if err != nil {
 		return err
 	}

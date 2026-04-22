@@ -7,7 +7,7 @@ log:
   encoding: "console"
 
 aof:
-  filename: "/app/data/go-kv.aof"  # 容器中的路径
+  filename: "./data/flux-kv.aof"   # 本地开发默认路径；容器环境由 FLUX_AOF_FILENAME 覆盖
   append_fsync: "everysec"
 
 etcd:
@@ -15,7 +15,7 @@ etcd:
     - "localhost:2379"  # 本地开发用 localhost，容器化后改为 etcd:2379
 
 rabbitmq:
-  url: "amqp://guest:guest@localhost:5672/"  # 本地开发用，容器化后改为 rabbitmq
+  url: ""  # 可选扩展能力；容器化部署时由 FLUX_RABBITMQ_URL 覆盖
 
 jaeger:
   endpoint: "localhost:4317"  # OTLP endpoint，容器化后改为 jaeger:4317
@@ -27,4 +27,4 @@ pprof:
 cdc:
   exchange: "flux_kv_events"
   queue: "flux_cdc_file_logger"
-  log_path: "/app/logs/flux_cdc.log"
+  log_path: "./logs/flux_cdc.log"

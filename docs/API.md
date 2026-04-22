@@ -11,21 +11,26 @@
 ## 🔑 Key-Value Operations
 
 ### 1. Set Value (写入/更新)
-将键值对存储到分布式集群中。此操作是**强一致性**写入内存，并**异步**触发 CDC 事件。
+将键值对写入目标分片节点。Gateway 会基于 Key 的一致性哈希结果将请求转发到正确的 KV Server。
 
 - **URL**: `/kv`
 - **Method**: `POST`
-- **Content-Type**: `application/x-www-form-urlencoded`
+- **Content-Type**: `application/json`
 
-| Parameter | Type   | Required | Description       |
-| :---      | :---   | :---     | :---              |
-| `key`     | string | Yes      | 键名 (e.g. `user:1001`) |
-| `value`   | string | Yes      | 键值 (e.g. `{"name": "wang"}`) |
+**Request Body**
+```json
+{
+  "key": "user:1001",
+  "value": "{\"name\":\"wang\"}"
+}
+```
 
 **Success Response:**
 ```json
 {
-    "success": true
+  "message": "success",
+  "key": "user:1001",
+  "value": "{\"name\":\"wang\"}"
 }
 ```
 
@@ -51,8 +56,19 @@ curl "http://localhost:8080/api/v1/kv?key=user:1001"
 **Response:**
 ```json
 {
-    "value": "{\"name\": \"wang\"}",
-    "found": true
+  "key": "user:1001",
+  "value": "{\"name\": \"wang\"}",
+  "found": true,
+  "shared": false
+}
+```
+
+**Not Found Response:**
+```json
+{
+  "error": "key not found",
+  "key": "user:1001",
+  "shared": false
 }
 ```
 
@@ -69,7 +85,8 @@ curl "http://localhost:8080/api/v1/kv?key=user:1001"
 **Response:**
 ```json
 {
-    "success": true
+  "message": "deleted",
+  "key": "user:1001"
 }
 ```
 
@@ -86,7 +103,8 @@ curl "http://localhost:8080/api/v1/kv?key=user:1001"
 **Response:**
 ```json
 {
-    "status": "ok",
-    "time": "2026-02-12T10:00:00Z"
+  "status": "ok",
+  "message": "pong",
+  "system": "Flux-KV-Gateway"
 }
 ```

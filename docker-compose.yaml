@@ -36,7 +36,7 @@ services:
     restart: unless-stopped
 
   rabbitmq:
-    image: rabbitmq:3.12-management-alpine
+    image: public.ecr.aws/docker/library/rabbitmq:3.12-management-alpine
     container_name: flux-rabbitmq
     environment:
       - RABBITMQ_DEFAULT_USER=${RABBITMQ_USER}
@@ -56,7 +56,7 @@ services:
     restart: unless-stopped
 
   jaeger:
-    image: jaegertracing/all-in-one:1.53
+    image: quay.io/jaegertracing/all-in-one:1.53
     container_name: flux-jaeger
     environment:
       - COLLECTOR_OTLP_ENABLED=true

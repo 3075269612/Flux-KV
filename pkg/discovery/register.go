@@ -10,14 +10,15 @@ import (
 
 // Registry 用于把服务注册到 Etcd
 type Registry struct {
-	cli *clientv3.Client		// Etcd 的客户端连接
-	leaseID clientv3.LeaseID	// 租约 ID
+	cli             *clientv3.Client // Etcd 的客户端连接
+	leaseID         clientv3.LeaseID // 租约 ID
+	keepAliveCancel context.CancelFunc
 }
 
 // NewRegistry 建立连接
 func NewRegistry(endpoints []string) (*Registry, error) {
 	cli, err := clientv3.New(clientv3.Config{
-		Endpoints: endpoints,
+		Endpoints:   endpoints,
 		DialTimeout: 5 * time.Second,
 	})
 	if err != nil {
@@ -48,8 +49,12 @@ func (r *Registry) Register(ctx context.Context, key, value string, ttl int64) e
 
 	// 第三步：开始自动续约
 	// 这是一个长连接，Client 会一直在后台发心跳
-	keepAliveCh, err := r.cli.KeepAlive(ctx, r.leaseID)
+	keepAliveCtx, cancel := context.WithCancel(context.Background())
+	r.keepAliveCancel = cancel
+
+	keepAliveCh, err := r.cli.KeepAlive(keepAliveCtx, r.leaseID)
 	if err != nil {
+		cancel()
 		return err
 	}
 
@@ -74,6 +79,9 @@ func (r *Registry) Register(ctx context.Context, key, value string, ttl int64) e
 func (r *Registry) Close() {
 	// 撤销租约， Etcd 会立即删除 Key
 	if r.cli != nil {
+		if r.keepAliveCancel != nil {
+			r.keepAliveCancel()
+		}
 		r.cli.Revoke(context.Background(), r.leaseID)
 		r.cli.Close()
 	}

@@ -38,7 +38,7 @@ type EventBus struct {
 
 // NewEventBus 初始化传送带
 // bufferSize: 缓冲区大小
-func NewEventBus(bufferSize int, mqURL string) (*EventBus, error) {
+func NewEventBus(bufferSize int, mqURL, exchangeName string) (*EventBus, error) {
 	// 1. 连接 RabbitMQ
 	conn, err := amqp.Dial(mqURL)
 	if err != nil {
@@ -53,7 +53,6 @@ func NewEventBus(bufferSize int, mqURL string) (*EventBus, error) {
 	}
 
 	// 3. 声明交换机（Exchange）
-	exchangeName := "flux_kv_events"
 	err = ch.ExchangeDeclare(
 		exchangeName, // name
 		"fanout",     // type

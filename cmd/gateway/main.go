@@ -40,6 +40,9 @@ func main() {
 		logger.Log.Error("❌ Failed to init tracer", zap.Error(err))
 	}
 	defer func() {
+		if tp == nil {
+			return
+		}
 		if err := tp.Shutdown(context.Background()); err != nil {
 			logger.Log.Error("Error shutting down tracer provider", zap.Error(err))
 		}
@@ -62,9 +65,9 @@ func main() {
 	}
 	defer disco.Close() // 退出时关闭 Etcd 连接
 
-	// 5. 初始化支持负载均衡的 gRPC Client
+	// 5. 初始化基于 key 路由的 gRPC Client
 	serviceName := "kv-service"
-	log.Info("🔗 Initializing KV Client (Load Balanced)...", zap.String("service", serviceName))
+	log.Info("🔗 Initializing KV Client (Consistent Hashing)...", zap.String("service", serviceName))
 
 	kvClient, err := client.NewClient(disco, serviceName)
 	if err != nil {
@@ -103,14 +106,8 @@ func main() {
 
 	// 9. 配置 HTTP Server
 	gatewayPort := viper.GetInt("gateway.port")
-	if gatewayPort == 0 {
-		gatewayPort = viper.GetInt("server.port") // 回退到 server.port
-	}
-	portStr := fmt.Sprintf("%d", gatewayPort)
-	srv := &http.Server{
-		Addr:    ":" + portStr,
-		Handler: r,
-	}
+	portStr := fmt.Sprintf("%d", resolvedGatewayPort(gatewayPort, viper.GetInt("server.port")))
+	srv := newHTTPServer(":"+portStr, r)
 
 	// 10. 启动服务
 	go func() {
